@@ -45,8 +45,8 @@ class HomeScreen extends StatelessWidget {
                   context,
                   MaterialPageRoute(
                     builder: (context) => const WebViewPage(
-                      url: "https://docs.firenk.com/#/belge-liste",
-                      title: "Tekli Dosya Yükle",
+                      url: "https://docs.firenk.com/#/belge-liste?tesisId=1&token=eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJkZW1vLnVzZXIiLCJleHAiOjE3NjY5OTgzMjYsImF1dGgiOiJST0xFX1VTRVIiLCJpYXQiOjE3NjUyNzAzMjYsInVzZXJJZCI6NzI1NH0.WhYmkCMh09dy1wYJ2cWAB3q-iBWK6TEvEHP1JbXKtt29Bhi7HJy9AsMHtGGOUogBjb_pT456KJ4SVBNiVpBS6Q",
+                      title: "Belge Liste",
                     ),
                   ),
                 );
@@ -55,27 +55,9 @@ class HomeScreen extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 14),
                 minimumSize: const Size(double.infinity, 50),
               ),
-              child: const Text("Tekli Dosya Ekle"),
+              child: const Text("Belge Liste"),
             ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const WebViewPage(
-                      url: "https://docs.firenk.com/#/toplu-belge-yukle",
-                      title: "Toplu Belge Yükle",
-                    ),
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 14),
-                minimumSize: const Size(double.infinity, 50),
-              ),
-              child: const Text("Toplu Belge Ekle"),
-            ),
+
             const SizedBox(height: 16),
             ElevatedButton.icon(
               onPressed: () {
@@ -87,7 +69,7 @@ class HomeScreen extends StatelessWidget {
                 );
               },
               icon: const Icon(Icons.link),
-              label: const Text("URL ile Aç"),
+              label: const Text("URL ile Aç TEST"),
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 14),
                 minimumSize: const Size(double.infinity, 50),
@@ -114,7 +96,7 @@ class HomeScreen extends StatelessWidget {
                         ),
                         const SizedBox(width: 12),
                         const Text(
-                          "Proje Bilgileri",
+                          "Flutter Proje Bilgileri",
                           style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.bold,
@@ -287,11 +269,19 @@ class _WebViewPageState extends State<WebViewPage> {
   late final WebViewController _controller;
   bool _isLoading = true;
   String _currentUrl = "";
+  String? _bearerToken;
 
   @override
   void initState() {
     super.initState();
-    _currentUrl = widget.url;
+    // URL'den token'ı çıkar ve sakla
+    final uri = Uri.parse(widget.url);
+    _bearerToken = uri.queryParameters['token'];
+    // Token'ı URL'den çıkarılmış temiz URL oluştur
+    final cleanParams = Map<String, String>.from(uri.queryParameters);
+    cleanParams.remove('token');
+    final cleanUri = uri.replace(queryParameters: cleanParams);
+    _currentUrl = cleanUri.toString();
     
     // ÇÖZÜM 1: Cache'i başlangıçta temizle
     _controller = WebViewController()
@@ -305,9 +295,7 @@ class _WebViewPageState extends State<WebViewPage> {
             
             // ERR_CACHE_MISS içeren URL'leri yakala
             if (url.contains("ERR_CACHE_MISS") || url.contains("err_cache_miss")) {
-              final current = _currentUrl.isNotEmpty 
-                  ? _currentUrl.split('?')[0]
-                  : widget.url.split('?')[0];
+              final current = _currentUrl.isNotEmpty ? _currentUrl : widget.url;
               _controller.clearCache();
               _loadUrlWithCacheHeaders(current);
               return NavigationDecision.prevent;
@@ -315,9 +303,7 @@ class _WebViewPageState extends State<WebViewPage> {
             
             // about:blank gibi hatalı URL'leri yakala
             if (url == "about:blank") {
-              final current = _currentUrl.isNotEmpty 
-                  ? _currentUrl.split('?')[0]
-                  : widget.url.split('?')[0];
+              final current = _currentUrl.isNotEmpty ? _currentUrl : widget.url;
               _controller.clearCache();
               _loadUrlWithCacheHeaders(current);
               return NavigationDecision.prevent;
@@ -329,9 +315,7 @@ class _WebViewPageState extends State<WebViewPage> {
             }
             
             // Diğer durumlarda reload et
-            final current = _currentUrl.isNotEmpty 
-                ? _currentUrl.split('?')[0]
-                : widget.url.split('?')[0];
+            final current = _currentUrl.isNotEmpty ? _currentUrl : widget.url;
             _controller.clearCache();
             _loadUrlWithCacheHeaders(current);
             return NavigationDecision.prevent;
@@ -343,6 +327,10 @@ class _WebViewPageState extends State<WebViewPage> {
               _isLoading = true;
               _currentUrl = url;
             });
+            // Sayfa başladığında token injection'ı yap (erken)
+            if (_bearerToken != null && _bearerToken!.isNotEmpty) {
+              _injectBearerTokenEarly();
+            }
           },
           onPageFinished: (url) {
             setState(() {
@@ -352,7 +340,7 @@ class _WebViewPageState extends State<WebViewPage> {
             _controller.clearCache();
             // Android için dosya seçme desteğini etkinleştir
             _enableFileUpload();
-            // Cache kontrolü için JavaScript injection
+            // Cache kontrolü ve token injection için JavaScript injection
             _injectCacheControlScript();
           },
           onWebResourceError: (WebResourceError error) {
@@ -376,7 +364,8 @@ class _WebViewPageState extends State<WebViewPage> {
                   // Önce cache'i temizle
                   _controller.clearCache();
                   // Sonra URL'yi header'larla yeniden yükle
-                  _loadUrlWithCacheHeaders(_currentUrl.isNotEmpty ? _currentUrl : widget.url);
+                  final current = _currentUrl.isNotEmpty ? _currentUrl : widget.url;
+                  _loadUrlWithCacheHeaders(current);
                 }
               });
               return; // Hata mesajı gösterme
@@ -393,9 +382,7 @@ class _WebViewPageState extends State<WebViewPage> {
                   textColor: Colors.white,
                   onPressed: () {
                     _controller.clearCache();
-                    final current = _currentUrl.isNotEmpty 
-                        ? _currentUrl.split('?')[0]
-                        : widget.url.split('?')[0];
+                    final current = _currentUrl.isNotEmpty ? _currentUrl : widget.url;
                     _loadUrlWithCacheHeaders(current);
                   },
                 ),
@@ -412,33 +399,146 @@ class _WebViewPageState extends State<WebViewPage> {
     _loadUrlWithCacheHeaders(widget.url);
   }
 
-  // ÇÖZÜM 3: Cache-Control header'ları ile URL yükleme
+  // Cache-Control header'ları ve Bearer Token ile URL yükleme
   void _loadUrlWithCacheHeaders(String url) {
     final uri = Uri.parse(url);
     
+    // URL'den token parametresini çıkar (eğer varsa)
+    final cleanParams = Map<String, String>.from(uri.queryParameters);
+    final token = cleanParams.remove('token');
+    final tokenToUse = token ?? _bearerToken;
+    
+    final cleanUri = uri.replace(queryParameters: cleanParams);
+    final cleanUrl = cleanUri.toString();
+    
     // Timestamp ekle
     final ts = DateTime.now().millisecondsSinceEpoch;
-    
-    final cleanUrl = uri.hasQuery 
-        ? "$url&_ts=$ts"
-        : "$url?_ts=$ts";
+    final finalUrl = cleanUri.hasQuery 
+        ? "$cleanUrl&_ts=$ts"
+        : "$cleanUrl?_ts=$ts";
     
     // Header'lar ile yükle
+    final headers = <String, String>{
+      "Cache-Control": "no-cache, no-store, must-revalidate",
+      "Pragma": "no-cache",
+      "Expires": "0",
+    };
+    
+    // Bearer token'ı header'a ekle
+    if (tokenToUse != null && tokenToUse.isNotEmpty) {
+      headers["Authorization"] = "Bearer $tokenToUse";
+    }
+    
     _controller.loadRequest(
-      Uri.parse(cleanUrl),
-      headers: {
-        "Cache-Control": "no-cache, no-store, must-revalidate",
-        "Pragma": "no-cache",
-        "Expires": "0",
-      },
+      Uri.parse(finalUrl),
+      headers: headers,
     );
   }
 
-  // JavaScript ile cache kontrolü injection
-  Future<void> _injectCacheControlScript() async {
+  // Sayfa başladığında erken token injection (DOMContentLoaded'dan önce)
+  Future<void> _injectBearerTokenEarly() async {
     try {
+      final token = _bearerToken ?? '';
+      if (token.isEmpty) return;
+      
       await _controller.runJavaScript('''
         (function() {
+          var bearerToken = '$token';
+          
+          // Fetch API'yi hemen override et
+          if (window.fetch) {
+            const originalFetch = window.fetch;
+            window.fetch = function(...args) {
+              if (args[1]) {
+                args[1].headers = args[1].headers || {};
+                if (bearerToken && !args[1].headers['Authorization'] && !args[1].headers['authorization']) {
+                  args[1].headers['Authorization'] = 'Bearer ' + bearerToken;
+                }
+              } else if (args.length === 1) {
+                args[1] = {
+                  headers: {}
+                };
+                if (bearerToken) {
+                  args[1].headers['Authorization'] = 'Bearer ' + bearerToken;
+                }
+              }
+              return originalFetch.apply(this, args);
+            };
+          }
+          
+          // XMLHttpRequest'i hemen override et
+          if (window.XMLHttpRequest) {
+            const originalOpen = XMLHttpRequest.prototype.open;
+            XMLHttpRequest.prototype.open = function(method, url, ...rest) {
+              var result = originalOpen.apply(this, [method, url, ...rest]);
+              if (bearerToken) {
+                try {
+                  this.setRequestHeader('Authorization', 'Bearer ' + bearerToken);
+                } catch (e) {}
+              }
+              return result;
+            };
+          }
+        })();
+      ''');
+    } catch (e) {
+      debugPrint('Erken token injection hatası: $e');
+    }
+  }
+
+  // JavaScript ile cache kontrolü ve token temizleme injection
+  Future<void> _injectCacheControlScript() async {
+    try {
+      final token = _bearerToken ?? '';
+      if (token.isEmpty) return;
+      
+      await _controller.runJavaScript('''
+        (function() {
+          // Geçmiş bearer token'ları temizle
+          try {
+            // localStorage'dan token'ları temizle
+            var keysToRemove = [];
+            for (var i = 0; i < localStorage.length; i++) {
+              var key = localStorage.key(i);
+              if (key && (key.toLowerCase().includes('token') || 
+                          key.toLowerCase().includes('auth') ||
+                          key.toLowerCase().includes('bearer'))) {
+                keysToRemove.push(key);
+              }
+            }
+            keysToRemove.forEach(function(key) {
+              localStorage.removeItem(key);
+            });
+            
+            // sessionStorage'dan token'ları temizle
+            var sessionKeysToRemove = [];
+            for (var i = 0; i < sessionStorage.length; i++) {
+              var key = sessionStorage.key(i);
+              if (key && (key.toLowerCase().includes('token') || 
+                          key.toLowerCase().includes('auth') ||
+                          key.toLowerCase().includes('bearer'))) {
+                sessionKeysToRemove.push(key);
+              }
+            }
+            sessionKeysToRemove.forEach(function(key) {
+              sessionStorage.removeItem(key);
+            });
+            
+            // Cookie'lerden token'ları temizle
+            document.cookie.split(";").forEach(function(cookie) {
+              var eqPos = cookie.indexOf("=");
+              var name = eqPos > -1 ? cookie.substr(0, eqPos).trim() : cookie.trim();
+              if (name && (name.toLowerCase().includes('token') || 
+                          name.toLowerCase().includes('auth') ||
+                          name.toLowerCase().includes('bearer'))) {
+                document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/";
+                document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=" + window.location.hostname;
+              }
+            });
+          } catch (e) {
+            console.log('Token temizleme hatası:', e);
+          }
+          
           // Meta tag'ler ile cache kontrolü
           if (document.head) {
             var metaCache = document.createElement('meta');
@@ -457,15 +557,23 @@ class _WebViewPageState extends State<WebViewPage> {
             document.head.appendChild(metaExpires);
           }
           
-          // Fetch API'yi override ederek cache kontrolü
+          // Bearer token'ı global değişkene kaydet
+          var bearerToken = '$token';
+          window.__BEARER_TOKEN__ = bearerToken;
+          
+          // Fetch API'yi override ederek cache kontrolü ve Authorization header ekleme
           if (window.fetch) {
             const originalFetch = window.fetch;
             window.fetch = function(...args) {
               if (args[1]) {
-                args[1].cache = 'no-store';
+                args[1].cache = args[1].cache || 'no-store';
                 args[1].headers = args[1].headers || {};
                 args[1].headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
                 args[1].headers['Pragma'] = 'no-cache';
+                // Bearer token ekle - HER ZAMAN ekle (override eder)
+                if (bearerToken) {
+                  args[1].headers['Authorization'] = 'Bearer ' + bearerToken;
+                }
               } else {
                 args[1] = {
                   cache: 'no-store',
@@ -474,21 +582,71 @@ class _WebViewPageState extends State<WebViewPage> {
                     'Pragma': 'no-cache'
                   }
                 };
+                if (bearerToken) {
+                  args[1].headers['Authorization'] = 'Bearer ' + bearerToken;
+                }
               }
               return originalFetch.apply(this, args);
             };
           }
           
-          // XMLHttpRequest'i override ederek cache kontrolü
+          // XMLHttpRequest'i override ederek cache kontrolü ve Authorization header ekleme
           if (window.XMLHttpRequest) {
             const originalOpen = XMLHttpRequest.prototype.open;
+            const originalSetRequestHeader = XMLHttpRequest.prototype.setRequestHeader;
+            
             XMLHttpRequest.prototype.open = function(method, url, ...rest) {
-              this.addEventListener('loadstart', function() {
-                this.setRequestHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-                this.setRequestHeader('Pragma', 'no-cache');
-              });
-              return originalOpen.apply(this, [method, url, ...rest]);
+              var result = originalOpen.apply(this, [method, url, ...rest]);
+              // Bearer token'ı HER ZAMAN ekle
+              if (bearerToken) {
+                try {
+                  this.setRequestHeader('Authorization', 'Bearer ' + bearerToken);
+                } catch (e) {
+                  // Header zaten ayarlanmış olabilir, tekrar dene
+                  setTimeout(function() {
+                    try {
+                      this.setRequestHeader('Authorization', 'Bearer ' + bearerToken);
+                    } catch (e2) {}
+                  }.bind(this), 0);
+                }
+              }
+              this.setRequestHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+              this.setRequestHeader('Pragma', 'no-cache');
+              return result;
             };
+            
+            // setRequestHeader'i de override et - Authorization header'ını koru
+            XMLHttpRequest.prototype.setRequestHeader = function(name, value) {
+              if (name.toLowerCase() === 'authorization' && bearerToken && !value.toLowerCase().includes('bearer ' + bearerToken.toLowerCase())) {
+                // Eğer farklı bir authorization header set edilmeye çalışılıyorsa, bizim token'ımızı kullan
+                value = 'Bearer ' + bearerToken;
+              }
+              return originalSetRequestHeader.apply(this, [name, value]);
+            };
+          }
+          
+          // Axios gibi kütüphaneler için de override (eğer varsa)
+          if (window.axios) {
+            const originalAxiosRequest = window.axios.Axios.prototype.request;
+            window.axios.Axios.prototype.request = function(config) {
+              config = config || {};
+              config.headers = config.headers || {};
+              if (bearerToken) {
+                config.headers['Authorization'] = 'Bearer ' + bearerToken;
+              }
+              return originalAxiosRequest.apply(this, [config]);
+            };
+          }
+          
+          // jQuery AJAX için override (eğer varsa)
+          if (window.jQuery && window.jQuery.ajaxSetup) {
+            window.jQuery.ajaxSetup({
+              beforeSend: function(xhr) {
+                if (bearerToken) {
+                  xhr.setRequestHeader('Authorization', 'Bearer ' + bearerToken);
+                }
+              }
+            });
           }
         })();
       ''');
@@ -544,11 +702,9 @@ class _WebViewPageState extends State<WebViewPage> {
             onPressed: () {
               // Cache temizle ve timestamp ile yeniden yükle
               _controller.clearCache();
-              // Mevcut URL'yi al (query parametrelerini temizle)
-              final cleanUrl = _currentUrl.isNotEmpty 
-                  ? _currentUrl.split('?')[0].split('&')[0]
-                  : widget.url.split('?')[0].split('&')[0];
-              _loadUrlWithCacheHeaders(cleanUrl);
+              // Mevcut URL'yi al
+              final current = _currentUrl.isNotEmpty ? _currentUrl : widget.url;
+              _loadUrlWithCacheHeaders(current);
             },
             icon: const Icon(Icons.refresh),
             tooltip: "Yenile",
@@ -566,9 +722,7 @@ class _WebViewPageState extends State<WebViewPage> {
                 );
               } else if (value == 'reload') {
                 _controller.clearCache();
-                final current = _currentUrl.isNotEmpty 
-                    ? _currentUrl.split('?')[0]
-                    : widget.url.split('?')[0];
+                final current = _currentUrl.isNotEmpty ? _currentUrl : widget.url;
                 _loadUrlWithCacheHeaders(current);
               }
             },
